@@ -1,0 +1,492 @@
+local P = game:GetService("Players")
+local TS = game:GetService("TweenService")
+local RS = game:GetService("RunService")
+local L = game:GetService("Lighting")
+local LP = P.LocalPlayer
+local UIS = game:GetService("UserInputService")
+
+local states = {
+    StaffDoor = false,
+    CCDoor = false,
+    vipgate = false,
+    WalkSpeed = 41,
+    JumpPower = 60,
+    DisableLighting = false,
+    ShowFPS = true,
+    Theme = "RGB",
+    FlyMode = false
+}
+
+local hs = LP:FindFirstChild("HiddenDoorVault") or Instance.new("Folder", LP)
+hs.Name = "HiddenDoorVault"
+
+local dc = {}
+local orig = {
+    Ambient = L.Ambient,
+    OutdoorAmbient = L.OutdoorAmbient,
+    Brightness = L.Brightness,
+    GlobalShadows = L.GlobalShadows,
+    ClockTime = L.ClockTime
+}
+
+local pf = Instance.new("Part", workspace)
+pf.Name = "LocalSafetyPlatform"
+pf.Size = Vector3.new(181.4, 0.5, 126.2)
+pf.Position = Vector3.new(-292.9, 279.556, 297.6)
+pf.Transparency = 1
+pf.Anchored = true
+pf.CanCollide = true
+pf.CanTouch = false
+
+local flyVelo, flyGyro
+task.spawn(function()
+    while true do
+        local m = {"R6 Morph", "R15 Morphs", "R6 Morphs", "R15 Morph", "bohre"}
+        for _, n in ipairs(m) do
+            local t = workspace:FindFirstChild(n, true)
+            if t and not t:IsDescendantOf(LP.Character or workspace) then 
+                t:Destroy() 
+            end
+        end
+        for n, b in pairs(states) do
+            if type(b) == "boolean" and (n == "StaffDoor" or n == "CCDoor" or n == "vipgate") then
+                if b and not dc[n] then
+                    local l = {}
+                    for _, obj in workspace:GetDescendants() do
+                        if obj.Name:lower() == n:lower() then
+                            local isGrp = obj:IsA("Model") or obj:IsA("Folder")
+                            local it = isGrp and obj:GetDescendants() or {obj}
+                            for _, p in ipairs(it) do 
+                                if p:IsA("BasePart") then 
+                                    table.insert(l, {Instance = p, OriginalParent = p.Parent}) 
+                                end 
+                            end
+                        end
+                    end
+                    if #l > 0 then dc[n] = l end
+                end
+                local arr = dc[n]
+                if arr then 
+                    for _, d in ipairs(arr) do 
+                        if d.Instance then d.Instance.Parent = b and hs or d.OriginalParent end 
+                    end 
+                end
+            end
+        end
+        local ch = LP.Character
+        local root = ch and ch:FindFirstChild("HumanoidRootPart")
+        local h = ch and ch:FindFirstChildOfClass("Humanoid")
+        if h then 
+            if not states.FlyMode then
+                h.WalkSpeed = states.WalkSpeed 
+                h.JumpPower = states.JumpPower 
+                h.JumpHeight = states.JumpPower / 7 
+            end
+        end
+        if states.FlyMode and root and h then
+            if not flyVelo or flyVelo.Parent ~= root then
+                flyVelo = Instance.new("BodyVelocity", root)
+                flyGyro = Instance.new("BodyGyro", root)
+                flyGyro.maxTorque = Vector3.new(9e9, 9e9, 9e9)
+                flyVelo.maxForce = Vector3.new(9e9, 9e9, 9e9)
+            end
+            flyGyro.cframe = workspace.CurrentCamera.CFrame
+            local dir = Vector3.new(0, 0, 0)
+            if UIS:IsKeyDown(Enum.KeyCode.W) then dir = dir + workspace.CurrentCamera.CFrame.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.S) then dir = dir - workspace.CurrentCamera.CFrame.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.A) then dir = dir - workspace.CurrentCamera.CFrame.RightVector end
+            if UIS:IsKeyDown(Enum.KeyCode.D) then dir = dir + workspace.CurrentCamera.CFrame.RightVector end
+            flyVelo.velocity = dir * states.WalkSpeed
+        else
+            if flyVelo then flyVelo:Destroy() flyVelo = nil end
+            if flyGyro then flyGyro:Destroy() flyGyro = nil end
+        end
+        if states.DisableLighting then 
+            L.Ambient = Color3.fromRGB(150, 150, 150)
+            L.OutdoorAmbient = Color3.fromRGB(150, 150, 150)
+            L.Brightness = 1
+            L.GlobalShadows = false
+            L.ClockTime = 14
+        else 
+            L.Ambient = orig.Ambient
+            L.OutdoorAmbient = orig.OutdoorAmbient
+            L.Brightness = orig.Brightness
+            L.GlobalShadows = orig.GlobalShadows
+            L.ClockTime = orig.ClockTime 
+        end
+        task.wait(0.1)
+    end
+end)
+local sg = Instance.new("ScreenGui", game.CoreGui or LP.PlayerGui)
+sg.ResetOnSpawn = false
+
+local fps = Instance.new("TextLabel", sg)
+fps.Size = UDim2.new(0, 150, 0, 40)
+fps.Position = UDim2.new(1, -160, 0, 15)
+fps.BackgroundTransparency = 1
+fps.Font = Enum.Font.Code
+fps.TextSize = 22
+fps.TextXAlignment = Enum.TextXAlignment.Right
+
+local lu = os.clock()
+local fc = 0
+RS.RenderStepped:Connect(function()
+    fc = fc + 1 local n = os.clock()
+    if n - lu >= 0.5 then 
+        fps.Text = "FPS: " .. math.round(fc / (n - lu)) fc = 0 lu = n 
+    end
+    fps.Visible = states.ShowFPS
+end)
+
+local ol = Instance.new("Frame", sg)
+ol.Size = UDim2.new(1, 0, 1, 0)
+ol.BackgroundTransparency = 1
+
+local ca = nil
+local function alert(text)
+    if ca then ca:Destroy() end
+    local a = Instance.new("TextLabel", ol) ca = a 
+    a.Size = UDim2.new(1, 0, 0, 60)
+    a.Position = UDim2.new(0, 0, 0, 0.25)
+    a.Text = text
+    a.TextColor3 = Color3.fromRGB(0, 255, 140)
+    a.Font = Enum.Font.Code
+    a.TextSize = 28
+    a.BackgroundTransparency = 1
+    a.TextStrokeTransparency = 0.4
+    a.TextStrokeColor3 = Color3.fromRGB(0, 40, 20)
+    TS:Create(a, TweenInfo.new(0.25), {Position = UDim2.new(0, 0, 0, 0.3)}):Play()
+    task.spawn(function()
+        for i = 1, 4 do 
+            if ca ~= a then return end a.TextColor3 = Color3.new(1, 1, 1) task.wait(0.08) 
+            if ca ~= a then return end a.TextColor3 = Color3.fromRGB(0, 255, 140) task.wait(0.08) 
+        end
+        task.wait(1) if ca ~= a then return end
+        local f = TS:Create(a, TweenInfo.new(0.4), {TextTransparency = 1, Position = UDim2.new(0, 0, 0, 0.35)})
+        f.Completed:Connect(function() if ca == a then a:Destroy() ca = nil end end)
+        f:Play()
+    end)
+end
+
+local base = Instance.new("Frame", sg)
+base.Size = UDim2.new(0, 450, 0, 330)
+base.Position = UDim2.new(0.4, 0, 0.35, 0)
+base.BackgroundTransparency = 1
+base.Active = true
+base.Draggable = true
+
+local tabFrame = Instance.new("Frame", base)
+tabFrame.Size = UDim2.new(0, 130, 0, 270)
+tabFrame.Position = UDim2.new(0, 0, 0, 50)
+tabFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+tabFrame.BorderSizePixel = 0
+Instance.new("UICorner", tabFrame).CornerRadius = UDim.new(0, 16)
+
+local bgImgTab = Instance.new("ImageLabel", tabFrame)
+bgImgTab.Size = UDim2.new(1, 0, 1, 0)
+bgImgTab.BackgroundTransparency = 1
+bgImgTab.Image = "http://roblox.com"
+bgImgTab.ScaleType = Enum.ScaleType.Crop
+bgImgTab.ZIndex = 0
+Instance.new("UICorner", bgImgTab).CornerRadius = UDim.new(0, 16)
+
+local ts1 = Instance.new("UIStroke", tabFrame)
+ts1.Color = Color3.fromRGB(0, 180, 255)
+ts1.Thickness = 2
+
+local main = Instance.new("Frame", base)
+main.Size = UDim2.new(0, 320, 0, 330)
+main.Position = UDim2.new(0, 125, 0, 0)
+main.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+main.BorderSizePixel = 0
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 16)
+
+local bgImgMain = Instance.new("ImageLabel", main)
+bgImgMain.Size = UDim2.new(1, 0, 1, 0)
+bgImgMain.BackgroundTransparency = 1
+bgImgMain.Image = "http://roblox.com"
+bgImgMain.ScaleType = Enum.ScaleType.Crop
+bgImgMain.ZIndex = 0
+Instance.new("UICorner", bgImgMain).CornerRadius = UDim.new(0, 16)
+
+local ts2 = Instance.new("UIStroke", main)
+ts2.Color = Color3.fromRGB(0, 180, 255)
+ts2.Thickness = 2
+
+local topBar = Instance.new("Frame", main)
+topBar.Size = UDim2.new(1, 0, 0, 50)
+topBar.BackgroundTransparency = 1
+topBar.BorderSizePixel = 0
+Instance.new("UICorner", topBar).CornerRadius = UDim.new(0, 16)
+
+local heading = Instance.new("TextLabel", topBar)
+heading.Size = UDim2.new(1, -100, 1, 0)
+heading.Position = UDim2.new(0, 20, 0, 0)
+heading.Text = "StudioX"
+heading.TextColor3 = Color3.fromRGB(255, 255, 255)
+heading.BackgroundTransparency = 1
+heading.Font = Enum.Font.GothamBold
+heading.TextSize = 28
+heading.TextXAlignment = Enum.TextXAlignment.Left
+heading.ZIndex = 4
+
+local openBtn = Instance.new("ImageButton", sg)
+openBtn.Size = UDim2.new(0, 55, 0, 55)
+openBtn.Position = UDim2.new(0, 25, 0, 25)
+openBtn.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+openBtn.Visible = false
+openBtn.Active = true
+openBtn.Draggable = true
+openBtn.Image = "rbxassetid://18854439059"
+Instance.new("UICorner", openBtn).CornerRadius = UDim.new(0, 28)
+
+local bgImgOpen = Instance.new("ImageLabel", openBtn)
+bgImgOpen.Size = UDim2.new(1, 0, 1, 0)
+bgImgOpen.BackgroundTransparency = 1
+bgImgOpen.Image = "http://roblox.com"
+bgImgOpen.ScaleType = Enum.ScaleType.Crop
+bgImgOpen.ZIndex = 0
+Instance.new("UICorner", bgImgOpen).CornerRadius = UDim.new(0, 28)
+
+local os1 = Instance.new("UIStroke", openBtn)
+os1.Color = Color3.fromRGB(0, 180, 255)
+os1.Thickness = 2
+
+local min = Instance.new("TextButton", topBar)
+min.Size = UDim2.new(0, 40, 0, 30)
+min.Position = UDim2.new(1, -55, 0, 10)
+min.Text = "-"
+min.TextColor3 = Color3.fromRGB(255, 255, 255)
+min.BackgroundColor3 = Color3.fromRGB(24, 24, 32)
+min.Font = Enum.Font.GothamBold
+min.TextSize = 24
+min.ZIndex = 4
+Instance.new("UICorner", min).CornerRadius = UDim.new(0, 8)
+local ms = Instance.new("UIStroke", min)
+ms.Color = Color3.fromRGB(60, 60, 80)
+ms.Thickness = 1
+
+min.MouseButton1Click:Connect(function() base.Visible = false openBtn.Visible = true end) 
+openBtn.MouseButton1Click:Connect(function() base.Visible = true openBtn.Visible = false end)
+local pMain = Instance.new("Frame", main)
+pMain.Size = UDim2.new(1, 0, 1, -50)
+pMain.Position = UDim2.new(0, 0, 0, 50)
+pMain.BackgroundTransparency = 1
+pMain.ZIndex = 2
+
+local pPlayer = Instance.new("Frame", main)
+pPlayer.Size = UDim2.new(1, 0, 1, -50)
+pPlayer.Position = UDim2.new(0, 0, 0, 50)
+pPlayer.BackgroundTransparency = 1
+pPlayer.Visible = false
+pPlayer.ZIndex = 2
+
+local pTeleports = Instance.new("Frame", main)
+pTeleports.Size = UDim2.new(1, 0, 1, -50)
+pTeleports.Position = UDim2.new(0, 0, 0, 50)
+pTeleports.BackgroundTransparency = 1
+pTeleports.Visible = false
+pTeleports.ZIndex = 2
+
+local pSettings = Instance.new("Frame", main)
+pSettings.Size = UDim2.new(1, 0, 1, -50)
+pSettings.Position = UDim2.new(0, 0, 0, 50)
+pSettings.BackgroundTransparency = 1
+pSettings.Visible = false
+pSettings.ZIndex = 2
+
+task.spawn(function()
+    while base and base.Parent do
+        if states.Theme == "RGB" then
+            local c1 = Color3.fromRGB(255, 0, 120)
+            local inf = TweenInfo.new(1.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+            TS:Create(ts1, inf, {Color = c1}):Play() TS:Create(ts2, inf, {Color = c1}):Play() 
+            TS:Create(fps, inf, {TextColor3 = c1}):Play() TS:Create(os1, inf, {Color = c1}):Play()
+            openBtn.ImageColor3 = c1 task.wait(1.5) 
+            local c2 = Color3.fromRGB(0, 180, 255) 
+            if states.Theme == "RGB" then 
+                TS:Create(ts1, inf, {Color = c2}):Play() TS:Create(ts2, inf, {Color = c2}):Play() 
+                TS:Create(fps, inf, {TextColor3 = c2}):Play() TS:Create(os1, inf, {Color = c2}):Play()
+                openBtn.ImageColor3 = c2 task.wait(1.5) 
+            end 
+        elseif states.Theme == "BLUE" then 
+            local bc = Color3.fromRGB(0, 150, 255)
+            ts1.Color = bc ts2.Color = bc fps.TextColor3 = bc os1.Color = bc openBtn.ImageColor3 = bc task.wait(0.2) 
+        elseif states.Theme == "GREEN" then 
+            local gc = Color3.fromRGB(0, 255, 140)
+            ts1.Color = gc ts2.Color = gc fps.TextColor3 = gc os1.Color = gc openBtn.ImageColor3 = gc task.wait(0.2) 
+        end
+    end
+end)
+
+local togglesList = {}
+
+local function addCoolEffects(element)
+    local s = Instance.new("UIStroke", element)
+    s.Color = Color3.fromRGB(10, 10, 15)
+    s.Thickness = 2.5
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+end
+
+local function tab(y, name, targetFrame)
+    local b = Instance.new("TextButton", tabFrame)
+    b.Size = UDim2.new(0, 105, 0, 36) -- Resized to accommodate new tab comfortably
+    b.Position = UDim2.new(0, 12, 0, y)
+    b.Text = name
+    b.TextColor3 = Color3.fromRGB(255, 255, 255)
+    b.BackgroundColor3 = Color3.fromRGB(38, 38, 48)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 13
+    b.ZIndex = 3
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 10)
+    local s = Instance.new("UIStroke", b)
+    s.Color = Color3.fromRGB(60, 60, 80)
+    s.Thickness = 1
+    addCoolEffects(b)
+    
+    b.MouseEnter:Connect(function() 
+        TS:Create(b, TweenInfo.new(0.12), {Size = UDim2.new(0, 109, 0, 39), Position = UDim2.new(0, 10, 0, y - 1.5)}):Play()
+        TS:Create(s, TweenInfo.new(0.12), {Color = Color3.fromRGB(0, 180, 255)}):Play() 
+    end)
+    b.MouseLeave:Connect(function() 
+        TS:Create(b, TweenInfo.new(0.12), {Size = UDim2.new(0, 105, 0, 36), Position = UDim2.new(0, 12, 0, y)}):Play()
+        TS:Create(s, TweenInfo.new(0.12), {Color = Color3.fromRGB(60, 60, 80)}):Play() 
+    end)
+    b.MouseButton1Click:Connect(function() 
+        pMain.Visible, pPlayer.Visible, pTeleports.Visible, pSettings.Visible = false, false, false, false 
+        targetFrame.Visible = true 
+    end)
+end
+
+tab(15, "Main", pMain)
+tab(65, "Player", pPlayer)
+tab(115, "Teleports", pTeleports)
+tab(165, "Settings", pSettings)
+local function tgl(y, t, k, g, parent)
+    local b = Instance.new("TextButton", parent) 
+    b.Size = UDim2.new(0, 270, 0, 48)
+    b.Position = UDim2.new(0, 25, 0, y)
+    b.Text = t
+    b.TextColor3 = Color3.fromRGB(255, 255, 255)
+    b.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 14
+    b.ZIndex = 3
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 12)
+    local s = Instance.new("UIStroke", b)
+    s.Color = Color3.fromRGB(55, 55, 70)
+    s.Thickness = 1
+    addCoolEffects(b)
+    
+    local function updateVisuals()
+        local colBg = states[k] and Color3.fromRGB(0, 180, 100) or Color3.fromRGB(30, 30, 38)
+        local colStr = states[k] and Color3.fromRGB(0, 255, 140) or Color3.fromRGB(55, 55, 70)
+        TS:Create(b, TweenInfo.new(0.2), {BackgroundColor3 = colBg}):Play() 
+        TS:Create(s, TweenInfo.new(0.2), {Color = colStr}):Play()
+    end
+    togglesList[k] = updateVisuals
+    
+    b.MouseEnter:Connect(function() 
+        TS:Create(b, TweenInfo.new(0.12), {Size = UDim2.new(0, 276, 0, 52), Position = UDim2.new(0, 22, 0, y - 2)}):Play()
+        if not states[k] then TS:Create(s, TweenInfo.new(0.12), {Color = Color3.fromRGB(150, 100, 255)}):Play() end 
+    end)
+    b.MouseLeave:Connect(function() 
+        TS:Create(b, TweenInfo.new(0.12), {Size = UDim2.new(0, 270, 0, 48), Position = UDim2.new(0, 25, 0, y)}):Play()
+        if not states[k] then TS:Create(s, TweenInfo.new(0.12), {Color = Color3.fromRGB(55, 55, 70)}):Play() end 
+    end)
+    b.MouseButton1Click:Connect(function() states[k] = not states[k] updateVisuals() if states[k] and g then alert(g) end end)
+end
+
+local function tpBtn(y, name, targetVector3)
+    local b = Instance.new("TextButton", pTeleports)
+    b.Size = UDim2.new(0, 270, 0, 45)
+    b.Position = UDim2.new(0, 25, 0, y)
+    b.Text = "Teleport to " .. name
+    b.TextColor3 = Color3.fromRGB(255, 255, 255)
+    b.BackgroundColor3 = Color3.fromRGB(32, 32, 44)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 14
+    b.ZIndex = 3
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 12)
+    local s = Instance.new("UIStroke", b)
+    s.Color = Color3.fromRGB(55, 55, 70)
+    s.Thickness = 1
+    addCoolEffects(b)
+    
+    b.MouseEnter:Connect(function() 
+        TS:Create(b, TweenInfo.new(0.12), {Size = UDim2.new(0, 276, 0, 49), Position = UDim2.new(0, 22, 0, y - 2)}):Play()
+        TS:Create(s, TweenInfo.new(0.12), {Color = Color3.fromRGB(0, 180, 255)}):Play()
+    end)
+    b.MouseLeave:Connect(function() 
+        TS:Create(b, TweenInfo.new(0.12), {Size = UDim2.new(0, 270, 0, 45), Position = UDim2.new(0, 25, 0, y)}):Play()
+        TS:Create(s, TweenInfo.new(0.12), {Color = Color3.fromRGB(55, 55, 70)}):Play()
+    end)
+    b.MouseButton1Click:Connect(function()
+        local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+        if root then 
+            root.CFrame = CFrame.new(targetVector3) 
+            alert("TELEPORTED TO: " .. name:upper())
+        end
+    end)
+end
+
+tgl(15, "Unlock cc", "CCDoor", "CC access granted", pMain) 
+tgl(80, "Unlock Staff", "StaffDoor", "Staff access granted", pMain) 
+tgl(145, "Unlock Vip", "vipgate", "VIP access granted", pMain) 
+
+tgl(15, "Quantum Flight Module", "FlyMode", "Flight matrices initiated", pPlayer)
+tgl(80, "Remove Shadows", "DisableLighting", "Shadows Terminated", pPlayer)
+
+-- Map Coordinates Injections
+tpBtn(15, "CC Room", Vector3.new(-376.7, 367.52, 311.1))
+tpBtn(70, "Staff Room", Vector3.new(-253.506, 283.556, 365.494))
+tpBtn(125, "VIP Room", Vector3.new(-216.885, 374.993, 279.103))
+tpBtn(180, "Spawn Location", Vector3.new(-319.691, 368.363, 337.211))
+
+local function val(y, t, k, d)
+    local l = Instance.new("TextLabel", pPlayer) 
+    l.Size = UDim2.new(0, 110, 0, 32)
+    l.Position = UDim2.new(0, 25, 0, y)
+    l.Text = t
+    l.TextColor3 = Color3.fromRGB(200, 200, 220)
+    l.BackgroundTransparency = 1
+    l.Font = Enum.Font.GothamBold
+    l.TextSize = 13
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.ZIndex = 3
+    
+    local tb = Instance.new("TextBox", pPlayer) 
+    tb.Size = UDim2.new(0, 140, 0, 32)
+    tb.Position = UDim2.new(0, 155, 0, y)
+    tb.Text = tostring(d)
+    tb.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+    tb.TextColor3 = Color3.new(1, 1, 1)
+    tb.Font = Enum.Font.Code
+    tb.TextSize = 14
+    tb.ZIndex = 3
+    Instance.new("UICorner", tb).CornerRadius = UDim.new(0, 8)
+    local s = Instance.new("UIStroke", tb)
+    s.Color = Color3.fromRGB(55, 55, 70)
+    s.Thickness = 1
+    
+    tb.FocusLost:Connect(function() 
+        states[k] = tonumber(tb.Text) or states[k] 
+        s.Color = Color3.fromRGB(0, 180, 255) 
+        task.delay(0.4, function() TS:Create(s, TweenInfo.new(0.2), {Color = Color3.fromRGB(55, 55, 70)}):Play() end) 
+    end)
+end
+
+val(145, "Speed Value:", "WalkSpeed", 36) 
+val(185, "Jump Value:", "JumpPower", 60)
+
+local function tBoxBtn(x, t, tm, color) 
+    local b = Instance.new("TextButton", pSettings) b.Size = UDim2.new(0, 85, 0, 38) b.Position = UDim2.new(0, x, 0, 60) b.Text = t b.TextColor3 = Color3.fromRGB(255, 255, 255) b.BackgroundColor3 = Color3.fromRGB(30, 30, 38) b.Font = Enum.Font.GothamBold b.TextSize = 10 b.ZIndex = 3 Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8) local s = Instance.new("UIStroke", b) s.Color = Color3.fromRGB(55, 55, 70) s.Thickness = 1
+    b.MouseButton1Click:Connect(function() states.Theme = tm heading.TextColor3 = color end) end
+
+local tl = Instance.new("TextLabel", pSettings)
+tl.Size = UDim2.new(1, -20, 0, 40) tl.Position = UDim2.new(0, 10, 0, 10) tl.Text = "SELECT INTERFACE MATRIX COLOR" tl.TextColor3 = Color3.fromRGB(200, 200, 220) tl.BackgroundTransparency = 1 tl.Font = Enum.Font.GothamBold tl.TextSize = 11 tl.ZIndex = 3
+
+tBoxBtn(15, "CHROMA RGB", "RGB", Color3.fromRGB(255, 30, 80)) 
+tBoxBtn(110, "CYAN BLUE", "BLUE", Color3.fromRGB(0, 150, 255)) 
+tBoxBtn(205, "MATRIX GREEN", "GREEN", Color3.fromRGB(0, 255, 100)) 
+tgl(120, "Display Screen FPS Overlay", "ShowFPS", nil, pSettings)
